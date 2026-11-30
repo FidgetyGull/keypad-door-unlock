@@ -6,6 +6,10 @@
 #include <windows.h>
 #include <bcrypt.h>
 using byte = uint8_t;
+struct HostSerial {
+  void println(const char *) {}
+};
+inline HostSerial Serial;
 class String : public std::string {
 public:
   using std::string::string;

@@ -33,6 +33,12 @@ int main() {
   assert(lineHas(0, "Set first admin PIN"));
   assert(!checkPin("1234") && !hasAdminPin());
   assert(addPin("1234") == PinResult::NotReady);
+  // Distinguish a clear key from submission before any storage is involved.
+  keys("1234*");
+  assert(lineHas(0, "Set first admin PIN") && lcd.rows[2] == std::string(20, ' '));
+  keys("1234#");
+  assert(lineHas(0, "Confirm admin PIN") && lcd.rows[2] == std::string(20, ' '));
+  resetDisplaySession();
   keys("1234#4321#");
   assert(!hasAdminPin() && lineHas(3, "PINs do not match"));
   keys("123456789#");

@@ -2,6 +2,7 @@
 #include <Keypad.h>
 #include <DIYables_LCD_I2C.h>
 #include "display.h"
+#include <nvs_flash.h>
 
 // Keypad module and initial setup
 const byte ROWS = 4; //four rows
@@ -25,6 +26,7 @@ Keypad kpd = Keypad( makeKeymap(keys), rowPins, colPins, ROWS, COLS );
 // Door unlock control
 void unlock() {
   // TODO: Implement door unlock
+  Serial.println("engaged");
 }
 
 
@@ -92,7 +94,17 @@ void checkIdle() {
   }
 }
 
+// NVS Erase
+void wipeAllNVS() {
+  esp_err_t err = nvs_flash_erase();
+  if (err == ESP_OK) {
+    nvs_flash_init();
+  }
+}
+
 void setup() {
+  wipeAllNVS();
+
   initDisplay();
   lastActivity = millis();
 }
