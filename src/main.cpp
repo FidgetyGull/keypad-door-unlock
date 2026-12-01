@@ -2,7 +2,10 @@
 #include <Keypad.h>
 #include <DIYables_LCD_I2C.h>
 #include "display.h"
-#include <nvs_flash.h>
+#include "diagnostics.h"
+#if defined(DOOR_DIAGNOSTICS) && defined(ARDUINO_ARCH_ESP32)
+#include <esp_system.h>
+#endif
 
 // Keypad module and initial setup
 const byte ROWS = 4; //four rows
@@ -20,7 +23,8 @@ char keys[ROWS][COLS] = {
 // {'*','0','#'}
 // };
 byte rowPins[ROWS] = {19, 18, 5, 17}; //connect to the row pinouts of the kpd
-byte colPins[COLS] = {16, 4, 2, 15}; //connect to the column pinouts of the kpd
+// SELF NOTE: Needed GPIO33 here   V   because my GPIO2 is faulty.
+byte colPins[COLS] = {16, 4, 33, 15}; //connect to the column pinouts of the kpd
 Keypad kpd = Keypad( makeKeymap(keys), rowPins, colPins, ROWS, COLS );
 
 // Door unlock control
@@ -39,6 +43,7 @@ static unsigned long lockoutStarted = 0;
 bool checkLockout() {
   if (lockoutActive && millis() - lockoutStarted >= LOCKOUT_DURATION) {
     lockoutActive = false;
+    doorDiagnostic("[session] Lockout expired");
     resetDisplaySession();
   }
   return lockoutActive;
@@ -63,6 +68,7 @@ void handleKey(char key) {
     lockoutStarted = millis();
     lockoutActive = true;
     failures = 0;
+    doorDiagnostic("[session] Lockout started");
     resetDisplaySession();
     printLockout();
   }
@@ -87,6 +93,7 @@ void wakeBacklight() {
 
 void checkIdle() {
   if (backlightOn && (millis() - lastActivity >= IDLE_TIMEOUT)) {
+    doorDiagnostic("[session] Idle timeout: clearing entry and session");
     lcd.noBacklight();
     backlightOn = false;
     resetDisplaySession(); // Clear PINs and end any admin session.
@@ -94,17 +101,17 @@ void checkIdle() {
   }
 }
 
-// NVS Erase
-void wipeAllNVS() {
-  esp_err_t err = nvs_flash_erase();
-  if (err == ESP_OK) {
-    nvs_flash_init();
-  }
-}
-
 void setup() {
-  wipeAllNVS();
-
+#ifdef DOOR_DIAGNOSTICS
+  Serial.begin(115200);
+  doorDiagnostic("[boot] Keypad door diagnostics v1; PIN values are not logged");
+#ifdef ARDUINO_ARCH_ESP32
+  const esp_reset_reason_t reason = esp_reset_reason();
+  Serial.printf("[boot] ESP32 reset reason: %d\n", static_cast<int>(reason));
+  if (reason == ESP_RST_BROWNOUT) doorDiagnostic("[boot] Brownout: check power supply and wiring");
+  if (reason == ESP_RST_PANIC) doorDiagnostic("[boot] Previous firmware crashed");
+#endif
+#endif
   initDisplay();
   lastActivity = millis();
 }
@@ -113,10 +120,15 @@ void loop() {
   checkLockout(); // Expire lockout even when no key is pressed
   char key = kpd.getKey(); // Get keypad key continuously
   if (key) {
+    if (key == '#') doorDiagnostic("[key] Submit (#)");
+    else if (key == '*') doorDiagnostic("[key] Clear/back (*)");
+    else doorDiagnostic("[key] PIN/menu key (value hidden)");
     bool wasAsleep = !backlightOn;
     wakeBacklight();
     if (!wasAsleep) {
       handleKey(key);
+    } else {
+      doorDiagnostic("[key] Wake only; key not entered");
     }
   }
   checkIdle();

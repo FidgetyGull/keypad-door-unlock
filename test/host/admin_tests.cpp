@@ -83,7 +83,7 @@ int main() {
   assert(checkAdminPin("12AD") && !checkAdminPin("4567"));
   assert(Preferences::data == beforeFailure);
   Preferences::failWrite = false;
-  initDisplay();
+  setup(); // Exercise the real boot path: it must never erase saved credentials.
   assert(lineHas(0, "Welcome") && checkPin("23BC") && checkAdminPin("12AD"));
   login("12AD");
   keys("C4567#4567#D");
